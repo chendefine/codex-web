@@ -32,11 +32,15 @@ run it with `npx`:
 npx --yes github:0xcaff/codex-web
 ```
 
-or with nix:
+or build and run locally with Node.js >= 24 (reusing a cached upstream zip for offline/repeatable builds):
 
 ```bash
-nix run github:0xcaff/codex-web
+npm ci --omit=dev
+CODEX_WEB_CACHE_DIR=/opt/codex-web/cache npm run build
+npm start
 ```
+
+You can also point directly at a pre-downloaded upstream archive with `HOSTED_CODEX_APP_ZIP=/path/to/ChatGPT-darwin-arm64-*.zip npm run build`, or enforce offline cache-only builds with `CODEX_WEB_OFFLINE=1`.
 
 then open <http://127.0.0.1:8214> in a browser.
 
@@ -69,14 +73,12 @@ cd /tmp/codex-app-server
 codex app-server --listen unix://codex-app-server.sock
 ```
 
-then run `codex-web` with the proxy helper:
+then run `codex-web` with the proxy helper (requires `websocat` and `codex` in `PATH`, or `WEBSOCAT_BIN` / `CODEX_REAL_BIN` set):
 
 ```bash
-nix shell github:0xcaff/codex-web github:0xcaff/codex-web#codex_remote_proxy -c bash -lc '
-  export CODEX_UNIX_SOCKET=/tmp/codex-app-server/codex-app-server.sock
-  export CODEX_CLI_PATH="$(command -v codex_remote_proxy)"
-  codex-web
-'
+export CODEX_UNIX_SOCKET=/tmp/codex-app-server/codex-app-server.sock
+export CODEX_CLI_PATH="$(pwd)/scripts/codex_remote_proxy"
+npm start
 ```
 
 `codex app-server proxy --sock ...` is a raw stdio protocol bridge for another

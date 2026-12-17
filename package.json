@@ -7,14 +7,17 @@
   "files": [
     "README.md",
     "scratch/asar/**/*",
+    "scripts/codex_remote_proxy",
     "src/server/**/*.js",
     "src/server/electron/index.js",
     "!**/*.ts"
   ],
   "bin": "src/server/main.js",
   "scripts": {
-    "prepare": "./scripts/prepare && npm run build:browser && npm run build:server",
+    "ensure:zip": "./scripts/ensure_zip",
+    "prepare": "test -n \"${CODEX_WEB_SKIP_PREPARE:-}\" || (./scripts/prepare && npm run build:browser && npm run build:server)",
     "build": "npm run prepare:asar && npm run build:browser && npm run build:server",
+    "start": "node src/server/main.js",
     "launch:unpacked:server": "http-server ./scratch/asar/webview -a localhost -p 5175 -c-1",
     "launch:unpacked": "NODE_ENV=development electron ./scratch/asar --remote-debugging-port=9222",
     "dev:browser": "vite --config vite.browser.config.ts",
@@ -22,7 +25,7 @@
     "build:server": "tsc --project src/server && vite build --config vite.server.config.ts",
     "prepare:asar": "./scripts/prepare_asar",
     "preserver": "npm run build:server && npm run build:browser",
-    "server": "CODEX_CLI_PATH=$(which codex) node src/server/main.js"
+    "server": "CODEX_CLI_PATH=$(command -v codex) node src/server/main.js"
   },
   "repository": "git@github.com:0xcaff/codex-web.git",
   "author": "martin <martincharles07@gmail.com>",

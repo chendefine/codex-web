@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=./upstream.env
+source "${SCRIPT_DIR}/upstream.env"
+
+compute_sha256() {
+  local file="$1"
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$file" | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$file" | awk '{print $1}'
+  else
+    echo "[ensure_zip] neither sha256sum nor shasum found in PATH" >&2
+    exit 1
+  fi
+}
+
+verify_sha256() {
+  local file="$1"
+  if [[ -n "${SKIP_ZIP_SHA256:-}" ]]; then
+    echo "[ensure_zip] SKIP_ZIP_SHA256 is set; skipping checksum verification for ${file}" >&2
+    return 0
+  fi
+  local actual
+  actual="$(compute_sha256 "$file")"
+  if [[ "$actual" != "$APP_ZIP_SHA256" ]]; then
+    echo "[ensure_zip] SHA256 mismatch for ${file}" >&2
+    echo "[ensure_zip]   expected: ${APP_ZIP_SHA256}" >&2
+    echo "[ensure_zip]   actual:   ${actual}" >&2
+    return 1
+  fi
+  return 0
+}
+
+if [[ -n "${HOSTED_CODEX_APP_ZIP:-}" ]]; then
+  if [[ ! -f "$HOSTED_CODEX_APP_ZIP" ]]; then
+    echo "[ensure_zip] HOSTED_CODEX_APP_ZIP does not exist: ${HOSTED_CODEX_APP_ZIP}" >&2
+    exit 1
+  fi
+  verify_sha256 "$HOSTED_CODEX_APP_ZIP"
+  printf '%s\n' "$HOSTED_CODEX_APP_ZIP"
+  exit 0
+fi
+
+CACHE_DIR="${CODEX_WEB_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/codex-web}"
+CACHED_ZIP="${CACHE_DIR}/${APP_ZIP_FILENAME}"
+
+if [[ -f "$CACHED_ZIP" ]]; then
+  if verify_sha256 "$CACHED_ZIP"; then
+    echo "[ensure_zip] using cached archive: ${CACHED_ZIP}" >&2
+    printf '%s\n' "$CACHED_ZIP"
+    exit 0
+  fi
+
+  if [[ -n "${CODEX_WEB_OFFLINE:-}" ]]; then
+    echo "[ensure_zip] cached archive failed checksum and CODEX_WEB_OFFLINE is set" >&2
+    exit 1
+  fi
+
+  echo "[ensure_zip] cached archive is corrupted or outdated; re-downloading..." >&2
+  rm -f "$CACHED_ZIP"
+fi
+
+if [[ -n "${CODEX_WEB_OFFLINE:-}" ]]; then
+  echo "[ensure_zip] offline mode enabled, but cached archive not found: ${CACHED_ZIP}" >&2
+  echo "[ensure_zip] place ${APP_ZIP_FILENAME} in ${CACHE_DIR} or set HOSTED_CODEX_APP_ZIP" >&2
+  exit 1
+fi
+
+mkdir -p "$CACHE_DIR"
+TMP_ZIP="$(mktemp "${CACHE_DIR}/.${APP_ZIP_FILENAME}.XXXXXX.part")"
+cleanup() {
+  rm -f "$TMP_ZIP"
+}
+trap cleanup EXIT
+
+echo "[ensure_zip] downloading ${APP_ZIP_URL} -> ${CACHED_ZIP}" >&2
+curl --fail --location --retry 3 --retry-delay 2 --output "$TMP_ZIP" "$APP_ZIP_URL"
+verify_sha256 "$TMP_ZIP"
+chmod 0644 "$TMP_ZIP"
+mv -f "$TMP_ZIP" "$CACHED_ZIP"
+trap - EXIT
+
+echo "[ensure_zip] cached verified archive at ${CACHED_ZIP}" >&2
+printf '%s\n' "$CACHED_ZIP"

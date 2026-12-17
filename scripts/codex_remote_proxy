@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+CODEX_REAL_BIN="${CODEX_REAL_BIN:-codex}"
+WEBSOCAT_BIN="${WEBSOCAT_BIN:-websocat}"
+
 original_args=("$@")
 
 while [[ "${1:-}" == "-c" ]]; do
@@ -23,11 +26,16 @@ shift
 # the real CLI, preserving config overrides and startup flags.
 for arg in "$@"; do
   if [[ "$arg" == "--print-startup-config" || "$arg" == "--startup-oauth" ]]; then
-    exec codex "${original_args[@]}"
+    exec "$CODEX_REAL_BIN" "${original_args[@]}"
   fi
 done
 
 # Ignore remaining args for ordinary proxied app-server connections.
+
+if ! command -v "$WEBSOCAT_BIN" >/dev/null 2>&1; then
+  echo "codex_remote_proxy requires websocat in PATH (or WEBSOCAT_BIN set)" >&2
+  exit 127
+fi
 
 # Websocat defaults to 64KiB max message size, which causes warnings and
 # message splitting for larger app-server payloads. Use a safer default while
@@ -35,4 +43,4 @@ done
 CODEX_BUFFER_SIZE="${CODEX_BUFFER_SIZE:-104857600}"
 CODEX_UNIX_SOCKET="${CODEX_UNIX_SOCKET:?CODEX_UNIX_SOCKET must be set}"
 
-exec websocat -E -t -B "${CODEX_BUFFER_SIZE}" - "ws-c:unix:${CODEX_UNIX_SOCKET}"
+exec "$WEBSOCAT_BIN" -E -t -B "${CODEX_BUFFER_SIZE}" - "ws-c:unix:${CODEX_UNIX_SOCKET}"

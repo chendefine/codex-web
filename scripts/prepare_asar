@@ -1,7 +1,19 @@
 #!/usr/bin/env bash
 set -euxo pipefail
 
-build_cores="${NIX_BUILD_CORES:-0}"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
+cd "$REPO_ROOT"
+
+if [[ -d "${REPO_ROOT}/node_modules/.bin" ]]; then
+  export PATH="${REPO_ROOT}/node_modules/.bin:${PATH}"
+fi
+
+if [[ -z "${HOSTED_CODEX_APP_ZIP:-}" ]]; then
+  HOSTED_CODEX_APP_ZIP="$("${SCRIPT_DIR}/ensure_zip")"
+fi
+
+build_cores="${BUILD_CORES:-0}"
 if ((build_cores <= 0)); then
   build_cores="$(node -p 'require("node:os").availableParallelism()')"
 fi
@@ -17,6 +29,8 @@ extract_zip() {
   fi
 }
 
+rm -rf scratch/ChatGPT.app scratch/asar
+mkdir -p scratch
 extract_zip "$HOSTED_CODEX_APP_ZIP" scratch/ \
   'ChatGPT.app/Contents/Resources/app.asar' \
   'ChatGPT.app/Contents/Resources/app.asar.unpacked/*' \

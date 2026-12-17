@@ -10,7 +10,7 @@ get the `scratch` directory to a known state by running the following
 
 ```bash
 rm -rf scratch scratch-backup # remove existing past scratch directories to start from clean state
-DEV=1 nix develop --command yarn run prepare:asar 
+DEV=1 npm run prepare:asar
 mv scratch scratch-backup
 ```
 
@@ -20,15 +20,12 @@ the context the patches were being applied in.
 
 ## updating urls
 
-there are a few places to update next.
+update `APP_VERSION` and `APP_ZIP_SHA256` in `./scripts/upstream.env` (single source of truth for cached downloads and checksum verification).
 
-1. `appVersion` in default.nix and `hash` in `codexZip`.
-2. `APP_VERSION` in ./scripts/prepare
-
-then temporarily comment out the patch lines in ./scripts/prepare_asar and run
+then temporarily comment out the patch lines in `./scripts/prepare_asar` and run
 
 ```bash
-DEV=1 nix develop --command yarn run prepare:asar 
+DEV=1 npm run prepare:asar
 cp -r scratch scratch-new-version-unmodified
 ```
 
@@ -43,8 +40,7 @@ run the following to get the version of the new codex-cli
 scratch/ChatGPT.app/Contents/Resources/codex-cli/bin/codex --version
 ```
 
-then update the `nix/codex/default.nix` file's `version` field and hashes to
-point to the new version.
+then install or update the host `codex` CLI binary to match (e.g. `npm i -g @openai/codex@<version>` or the standalone release).
 
 ## porting over patches
 
@@ -70,7 +66,7 @@ once that is done, uncomment the patch lines in `scripts/prepare_asar` and run
 ```bash
 mv scratch scratch-patched-inplace
 rm -rf scratch
-DEV=1 nix develop --command yarn run prepare:asar 
+DEV=1 npm run prepare:asar
 ```
 
 then diff `./scratch-patched-inplace` with the resulting `./scratch` to validate
@@ -85,7 +81,7 @@ client. before starting this step, make sure to wait for the
 to validate the server, run the following
 
 ```bash
-nix develop --command yarn server
+npm run server
 ```
 
 next validate the client by opening a browser window to `http://localhost:8214`
