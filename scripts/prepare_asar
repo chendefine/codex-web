@@ -67,4 +67,42 @@ patch --batch --forward --strip 1 --directory scratch/asar < patches/webview-saf
 patch --batch --forward --strip 1 --directory scratch/asar < patches/app-host-json-rpc.patch
 patch --batch --forward --strip 1 --directory scratch/asar < patches/webview-app-host-services.patch
 patch --batch --forward --strip 1 --directory scratch/asar < patches/app-host-browser-windows.patch
+if [[ -z "${DEV:-}" ]]; then
+  patched_webview_js=()
+  for f in "${patched_files[@]}"; do
+    if [[ "$f" == scratch/asar/webview/*.js ]]; then
+      patched_webview_js+=("$f")
+    fi
+  done
+  if ((${#patched_webview_js[@]} > 0)); then
+    node --input-type=module - "${patched_webview_js[@]}" <<'EOF'
+import fs from "node:fs/promises";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+const require = createRequire(path.resolve(process.cwd(), "package.json"));
+const { minify } = await import(
+  pathToFileURL(require.resolve("rolldown/experimental")).href
+);
+
+const files = process.argv.slice(2);
+await Promise.all(
+  files.map(async (file) => {
+    const source = await fs.readFile(file, "utf8");
+    const result = await minify(file, source, {
+      compress: false,
+      mangle: false,
+    });
+    if (result.errors.length > 0) {
+      throw new Error(
+        `Failed to minify ${file}: ${result.errors.map((e) => e.message).join("; ")}`,
+      );
+    }
+    await fs.writeFile(file, result.code, "utf8");
+  }),
+);
+EOF
+  fi
+fi
 rm -rf scratch/asar/node_modules/better-sqlite3

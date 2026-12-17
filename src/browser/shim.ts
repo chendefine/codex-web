@@ -31,7 +31,8 @@ type RendererToMainMessage =
   | {
       type: "message-port-message";
       portId: string;
-      data: ReturnType<typeof serialize>;
+      data: unknown;
+      rawJson?: true;
       portIds: string[];
     }
   | {
@@ -54,7 +55,8 @@ type MainToRendererMessage =
   | {
       type: "ipc-main-post-message";
       channel: string;
-      message: ReturnType<typeof serialize>;
+      message: unknown;
+      rawJson?: true;
       portIds: string[];
     }
   | {
@@ -89,7 +91,8 @@ type MainToRendererMessage =
   | {
       type: "message-port-message";
       portId: string;
-      data: ReturnType<typeof serialize>;
+      data: unknown;
+      rawJson?: true;
       portIds: string[];
     }
   | {
@@ -97,7 +100,125 @@ type MainToRendererMessage =
       portId: string;
     };
 
-const RECONNECT_DELAY_MS = 1_000;
+type WireClientPacket =
+  | {
+      type: "ipc-frame";
+      seq: number;
+      ack: number;
+      batch: RendererToMainMessage[];
+    }
+  | {
+      type: "ipc-ack";
+      ack: number;
+    }
+  | {
+      type: "ipc-ping";
+      id: number;
+    };
+
+type WireServerPacket =
+  | {
+      type: "session-ready";
+      sessionId: string;
+      resumed: boolean;
+      lastAck: number;
+    }
+  | {
+      type: "session-expired";
+      reason: string;
+    }
+  | {
+      type: "ipc-frame";
+      seq: number;
+      ack: number;
+      batch: MainToRendererMessage[];
+    }
+  | {
+      type: "ipc-ack";
+      ack: number;
+    }
+  | {
+      type: "ipc-pong";
+      id: number;
+    }
+  | MainToRendererMessage;
+
+const INITIAL_RECONNECT_DELAY_MS = 250;
+const MAX_RECONNECT_DELAY_MS = 5_000;
+const ACK_FLUSH_DELAY_MS = 200;
+const ACK_FLUSH_FRAME_INTERVAL = 32;
+const LIVENESS_PROBE_TIMEOUT_MS = 3_000;
+
+function generateSessionId(): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
+  return `sess_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+}
+
+function isPlainJsonValue(value: unknown, seen?: Set<object>): boolean {
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "boolean"
+  ) {
+    return true;
+  }
+  if (typeof value === "number") {
+    return Number.isFinite(value);
+  }
+  if (typeof value !== "object") {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== Array.prototype && proto !== null) {
+    return false;
+  }
+  const visited = seen ?? new Set<object>();
+  if (visited.has(value)) {
+    return false;
+  }
+  visited.add(value);
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i += 1) {
+      if (!(i in value) || !isPlainJsonValue(value[i], visited)) {
+        visited.delete(value);
+        return false;
+      }
+    }
+    visited.delete(value);
+    return true;
+  }
+  for (const key of Object.keys(value)) {
+    const prop = (value as Record<string, unknown>)[key];
+    if (prop === undefined || !isPlainJsonValue(prop, visited)) {
+      visited.delete(value);
+      return false;
+    }
+  }
+  visited.delete(value);
+  return true;
+}
+
+function encodeTransferValue(value: unknown): {
+  data: unknown;
+  rawJson?: true;
+} {
+  if (isPlainJsonValue(value)) {
+    return { data: value, rawJson: true };
+  }
+  return { data: serialize(value) };
+}
+
+function decodeTransferValue(data: unknown, rawJson?: boolean): unknown {
+  if (rawJson) {
+    return data;
+  }
+  return deserialize(data as ReturnType<typeof serialize>);
+}
 
 type MemoryNavigationChange = {
   action: "POP" | "PUSH" | "REPLACE";
@@ -142,11 +263,24 @@ declare global {
 
 declare const __CODEX_APP_VERSION__: string;
 
+const sessionId = generateSessionId();
 let requestCounter = 0;
 let socket: WebSocket | null = null;
-let needsReload = false;
+let socketReady = false;
+let hasConnectedOnce = false;
+let sessionExpired = false;
 let reconnectTimeoutId: number | null = null;
-const outboundQueue: RendererToMainMessage[] = [];
+let reconnectAttempt = 0;
+let nextClientSeq = 0;
+let lastServerSeq = 0;
+let lastAckedClientSeq = 0;
+let unackedServerFrames = 0;
+let ackTimerId: number | null = null;
+let pingCounter = 0;
+let pingTimeoutId: number | null = null;
+const pendingBatch: RendererToMainMessage[] = [];
+let batchScheduled = false;
+const outbox: Array<{ seq: number; payload: string }> = [];
 const pendingInvokes = new Map<
   string,
   {
@@ -189,10 +323,12 @@ function bindMessagePort(portId: string, port: MessagePort): void {
     throw new Error("Duplicate transferred MessagePort id");
   messagePorts.set(portId, port);
   port.addEventListener("message", (event) => {
+    const encoded = encodeTransferValue(event.data);
     enqueueMessage({
       type: "message-port-message",
       portId,
-      data: serialize(event.data),
+      data: encoded.data,
+      ...(encoded.rawJson ? { rawJson: true } : {}),
       portIds: exportMessagePorts(event.ports),
     });
   });
@@ -232,7 +368,7 @@ function handleIncomingMessage(message: MainToRendererMessage): void {
   if (message.type === "ipc-main-post-message") {
     emitRendererEvent(
       message.channel,
-      [deserialize(message.message)],
+      [decodeTransferValue(message.message, message.rawJson)],
       importMessagePorts(message.portIds),
     );
     return;
@@ -261,7 +397,7 @@ function handleIncomingMessage(message: MainToRendererMessage): void {
     messagePorts
       .get(message.portId)
       ?.postMessage(
-        deserialize(message.data),
+        decodeTransferValue(message.data, message.rawJson),
         importMessagePorts(message.portIds),
       );
     return;
@@ -288,26 +424,175 @@ function handleIncomingMessage(message: MainToRendererMessage): void {
   }
 }
 
-function flushOutboundQueue(): void {
-  if (!socket || socket.readyState !== WebSocket.OPEN) {
+function clearAckTimer(): void {
+  if (ackTimerId !== null) {
+    window.clearTimeout(ackTimerId);
+    ackTimerId = null;
+  }
+}
+
+function clearPingTimer(): void {
+  if (pingTimeoutId !== null) {
+    window.clearTimeout(pingTimeoutId);
+    pingTimeoutId = null;
+  }
+}
+
+function pruneOutbox(ack: number): void {
+  if (!Number.isFinite(ack) || ack <= lastAckedClientSeq) {
     return;
   }
-  for (const message of outboundQueue.splice(0)) {
-    socket.send(JSON.stringify(message));
+  lastAckedClientSeq = ack;
+  while (outbox.length > 0 && outbox[0].seq <= ack) {
+    outbox.shift();
   }
+}
+
+function sendAckNow(): void {
+  clearAckTimer();
+  unackedServerFrames = 0;
+  if (socketReady && socket?.readyState === WebSocket.OPEN) {
+    const packet: WireClientPacket = { type: "ipc-ack", ack: lastServerSeq };
+    socket.send(JSON.stringify(packet));
+  }
+}
+
+function scheduleAck(): void {
+  unackedServerFrames += 1;
+  if (unackedServerFrames >= ACK_FLUSH_FRAME_INTERVAL) {
+    sendAckNow();
+    return;
+  }
+  if (ackTimerId === null) {
+    ackTimerId = window.setTimeout(() => {
+      ackTimerId = null;
+      sendAckNow();
+    }, ACK_FLUSH_DELAY_MS);
+  }
+}
+
+function flushPendingBatch(): void {
+  batchScheduled = false;
+  if (sessionExpired || pendingBatch.length === 0) {
+    return;
+  }
+  const batch = pendingBatch.splice(0);
+  const seq = ++nextClientSeq;
+  const packet: WireClientPacket = {
+    type: "ipc-frame",
+    seq,
+    ack: lastServerSeq,
+    batch,
+  };
+  clearAckTimer();
+  unackedServerFrames = 0;
+
+  const payload = JSON.stringify(packet);
+  outbox.push({ seq, payload });
+
+  if (socketReady && socket?.readyState === WebSocket.OPEN) {
+    socket.send(payload);
+  } else {
+    ensureSocket();
+  }
+}
+
+function handleSessionExpired(): void {
+  if (sessionExpired) {
+    return;
+  }
+  sessionExpired = true;
+  socketReady = false;
+  clearAckTimer();
+  clearPingTimer();
+  if (reconnectTimeoutId !== null) {
+    window.clearTimeout(reconnectTimeoutId);
+    reconnectTimeoutId = null;
+  }
+  const error = new Error("Connection to Codex expired");
+  for (const pending of pendingInvokes.values()) pending.reject(error);
+  pendingInvokes.clear();
+  for (const pending of pendingDirectoryEntries.values())
+    pending.reject(error);
+  pendingDirectoryEntries.clear();
+  pendingBatch.length = 0;
+  outbox.length = 0;
+  for (const port of messagePorts.values()) {
+    port.close();
+  }
+  messagePorts.clear();
+  window.location.reload();
+}
+
+function handleServerPacket(packet: WireServerPacket): void {
+  if (packet.type === "session-ready") {
+    hasConnectedOnce = true;
+    socketReady = true;
+    reconnectAttempt = 0;
+    pruneOutbox(packet.lastAck);
+    if (socket?.readyState === WebSocket.OPEN) {
+      for (const frame of outbox) {
+        if (frame.seq > packet.lastAck) {
+          socket.send(frame.payload);
+        }
+      }
+    }
+    if (pendingBatch.length > 0) {
+      flushPendingBatch();
+    }
+    return;
+  }
+
+  if (packet.type === "session-expired") {
+    handleSessionExpired();
+    return;
+  }
+
+  if (packet.type === "ipc-pong") {
+    return;
+  }
+
+  if (packet.type === "ipc-ack") {
+    pruneOutbox(packet.ack);
+    return;
+  }
+
+  if (packet.type === "ipc-frame") {
+    pruneOutbox(packet.ack);
+    if (packet.seq <= lastServerSeq) {
+      scheduleAck();
+      return;
+    }
+    lastServerSeq = packet.seq;
+    scheduleAck();
+    for (const msg of packet.batch) {
+      handleIncomingMessage(msg);
+    }
+    return;
+  }
+
+  handleIncomingMessage(packet);
 }
 
 function scheduleReconnect(): void {
-  if (reconnectTimeoutId !== null) {
+  if (sessionExpired || reconnectTimeoutId !== null) {
     return;
   }
+  const delay = Math.min(
+    INITIAL_RECONNECT_DELAY_MS * 2 ** reconnectAttempt,
+    MAX_RECONNECT_DELAY_MS,
+  );
+  reconnectAttempt = Math.min(reconnectAttempt + 1, 6);
   reconnectTimeoutId = window.setTimeout(() => {
     reconnectTimeoutId = null;
     ensureSocket();
-  }, RECONNECT_DELAY_MS);
+  }, delay);
 }
 
 function ensureSocket(): void {
+  if (sessionExpired) {
+    return;
+  }
   if (
     socket &&
     (socket.readyState === WebSocket.OPEN ||
@@ -316,22 +601,22 @@ function ensureSocket(): void {
     return;
   }
 
-  socket = new WebSocket(
-    `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}/__backend/ipc`,
+  const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+  const resumeFlag = hasConnectedOnce ? "1" : "0";
+  const currentSocket = new WebSocket(
+    `${wsProto}//${window.location.host}/__backend/ipc?sessionId=${encodeURIComponent(sessionId)}&resume=${resumeFlag}&lastAck=${lastServerSeq}`,
   );
-  socket.addEventListener("open", () => {
-    // App-host RPC transfers MessagePorts once at startup. A new connection needs
-    // a fresh app view; replaying requests against the closed ports cannot recover it.
-    if (needsReload) {
-      window.location.reload();
+  socket = currentSocket;
+  socketReady = false;
+
+  currentSocket.addEventListener("message", (event) => {
+    if (socket !== currentSocket) {
       return;
     }
-    flushOutboundQueue();
-  });
-  socket.addEventListener("message", (event) => {
+    clearPingTimer();
     try {
-      const message = JSON.parse(String(event.data)) as MainToRendererMessage;
-      handleIncomingMessage(message);
+      const packet = JSON.parse(String(event.data)) as WireServerPacket;
+      handleServerPacket(packet);
     } catch (error) {
       console.error(
         "[electron-stub] failed to parse IPC bridge message",
@@ -339,30 +624,113 @@ function ensureSocket(): void {
       );
     }
   });
-  socket.addEventListener("close", () => {
-    needsReload = true;
-    const error = new Error("Connection to Codex was lost");
-    for (const pending of pendingInvokes.values()) pending.reject(error);
-    pendingInvokes.clear();
-    for (const pending of pendingDirectoryEntries.values())
-      pending.reject(error);
-    pendingDirectoryEntries.clear();
-    outboundQueue.length = 0;
-    for (const port of messagePorts.values()) {
-      port.close();
+
+  currentSocket.addEventListener("close", (event) => {
+    if (socket !== currentSocket) {
+      return;
     }
-    messagePorts.clear();
-    scheduleReconnect();
+    socket = null;
+    socketReady = false;
+    clearAckTimer();
+    clearPingTimer();
+    if (sessionExpired) {
+      return;
+    }
+    if (event.code === 4404) {
+      handleSessionExpired();
+      return;
+    }
+    if (document.visibilityState === "visible") {
+      scheduleReconnect();
+    }
   });
-  socket.addEventListener("error", () => {
-    scheduleReconnect();
+
+  currentSocket.addEventListener("error", () => {
+    if (socket !== currentSocket) {
+      return;
+    }
+    if (document.visibilityState === "visible") {
+      scheduleReconnect();
+    }
   });
 }
 
+function checkOrReconnectNow(): void {
+  if (sessionExpired) {
+    return;
+  }
+  if (reconnectTimeoutId !== null) {
+    window.clearTimeout(reconnectTimeoutId);
+    reconnectTimeoutId = null;
+  }
+  reconnectAttempt = 0;
+
+  if (
+    !socket ||
+    socket.readyState === WebSocket.CLOSED ||
+    socket.readyState === WebSocket.CLOSING
+  ) {
+    ensureSocket();
+    return;
+  }
+
+  if (socket.readyState === WebSocket.OPEN) {
+    const probedSocket = socket;
+    clearPingTimer();
+    try {
+      const ping: WireClientPacket = { type: "ipc-ping", id: ++pingCounter };
+      probedSocket.send(JSON.stringify(ping));
+    } catch {
+      if (socket === probedSocket) {
+        socket = null;
+        socketReady = false;
+      }
+      try {
+        probedSocket.close();
+      } catch {
+        // ignore
+      }
+      ensureSocket();
+      return;
+    }
+
+    pingTimeoutId = window.setTimeout(() => {
+      pingTimeoutId = null;
+      if (socket === probedSocket) {
+        socket = null;
+        socketReady = false;
+        try {
+          probedSocket.close();
+        } catch {
+          // ignore
+        }
+        ensureSocket();
+      }
+    }, LIVENESS_PROBE_TIMEOUT_MS);
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    checkOrReconnectNow();
+  }
+});
+window.addEventListener("pageshow", () => {
+  checkOrReconnectNow();
+});
+window.addEventListener("online", () => {
+  checkOrReconnectNow();
+});
+
 function enqueueMessage(message: RendererToMainMessage): void {
-  outboundQueue.push(message);
-  ensureSocket();
-  flushOutboundQueue();
+  if (sessionExpired) {
+    return;
+  }
+  pendingBatch.push(message);
+  if (!batchScheduled) {
+    batchScheduled = true;
+    queueMicrotask(flushPendingBatch);
+  }
 }
 
 function nextRequestId(): string {

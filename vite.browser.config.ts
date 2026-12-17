@@ -52,9 +52,9 @@ export default defineConfig({
       transformMixedEsModules: true,
     },
     emptyOutDir: false,
-    minify: false,
+    minify: browserNodeEnv === "production",
     outDir: path.resolve(webviewRoot, "assets"),
-    sourcemap: true,
+    sourcemap: browserNodeEnv !== "production",
     lib: {
       entry: preloadEntryPath,
       fileName: () => "preload.js",
