@@ -1,11 +1,11 @@
---- a/webview/assets/async/925098.bb78be93a0.js
-+++ b/webview/assets/async/925098.bb78be93a0.js
-@@ -37489,7 +37489,7 @@
-       let nm = (0, en.K)(ei),
-         ng = `${te ?? 0}px`,
-         nv = td ? "var(--height-toolbar-sm)" : "0px",
--        ny = `${tc.left / ts + 6}px`,
-+        ny = "0px",
-         nb = `${tc.right / ts}px`,
-         nx = eB ? void 0 : t3;
-       eO[115] !== tg ||
+--- a/webview/assets/async/832345.d5b6982085.js
++++ b/webview/assets/async/832345.d5b6982085.js
+@@ -37884,7 +37884,7 @@
+         : (k = em[80]);
+       let tT = ee.K(k),
+         tO = e$ ? "var(--height-toolbar-sm)" : "0px",
+-        tR = `${ez.left / eV + 6}px`,
++        tR = "0px",
+         tM = `${ez.right / eV}px`,
+         tN = eS ? void 0 : tf;
+       em[81] !== e1 ||

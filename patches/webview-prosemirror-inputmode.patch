@@ -1,5 +1,5 @@
---- a/webview/assets/async/868961.35670e016a.js
-+++ b/webview/assets/async/868961.35670e016a.js
+--- a/webview/assets/async/868961.c7817543f8.js
++++ b/webview/assets/async/868961.c7817543f8.js
 @@ -950,16 +950,24 @@
                      : null;
                  },
@@ -16,11 +16,11 @@
 +        setPointerInput = (enabled) => {
 +          if (pointerInput === enabled) return;
 +          pointerInput = enabled;
-+          if (!tv.isDestroyed) tv.setProps({ attributes: getAttributes });
++          if (!tk.isDestroyed) tk.setProps({ attributes: getAttributes });
 +        },
-         tw = {
-           domParser:
-             null == e8 ? void 0 : new eR(tt, M.S4.fromSchema(tt).rules),
+         tx = {
+           scrollThreshold: { top: 0, right: 0, bottom: 5, left: 0 },
+           domParser: null == ti ? void 0 : new eO(ts, y.S.fromSchema(ts).rules),
 -          attributes: {
 -            "aria-multiline": "true",
 -            dir: "auto",
@@ -29,17 +29,17 @@
 -            tabindex: "0",
 -          },
 +          attributes: getAttributes,
-           transformPastedText: tc.transformPastedText,
+           transformPastedText: tm.transformPastedText,
            transformPastedHTML(e) {
-             if ((tc.transformPastedHTML(e), e.length > 1e5)) return " ";
-@@ -1575,7 +1583,18 @@
+             if ((tm.transformPastedHTML(e), e.length > 1e5)) return " ";
+@@ -1572,7 +1580,18 @@
              },
-             beforeinput: eA.fh,
-             keydown: (e, t) => tc.handleKeyEvent(t),
--            mousedown: (e, t) => tc.handleMouseDown(t),
+             beforeinput: eP.f,
+             keydown: (e, t) => tm.handleKeyEvent(t),
+-            mousedown: (e, t) => tm.handleMouseDown(t),
 +            mousedown(e, t) {
 +              setPointerInput(true);
-+              return tc.handleMouseDown(t);
++              return tm.handleMouseDown(t);
 +            },
 +            touchstart() {
 +              setPointerInput(true);
@@ -50,5 +50,5 @@
 +              return false;
 +            },
              keyup(e, t) {
-               tc.handleKeyEvent(t);
+               tm.handleKeyEvent(t);
                let { $from: n, empty: i } = e.state.selection;

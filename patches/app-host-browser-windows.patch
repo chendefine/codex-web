@@ -1,15 +1,15 @@
---- a/.vite/build/early-bootstrap-916-acea3364d7c16253.js
-+++ b/.vite/build/early-bootstrap-916-acea3364d7c16253.js
-@@ -210298,7 +210298,11 @@
+--- a/.vite/build/early-bootstrap-916-9df7c52764eb9540.js
++++ b/.vite/build/early-bootstrap-916-9df7c52764eb9540.js
+@@ -215575,7 +215575,11 @@
              ...{},
-             updateDockIcon: I,
+             updateDockIcon: C,
              setWindowContext: (e) => {
--              for (let t of ((C = e), th.BrowserWindow.getAllWindows()))
-+              C = e;
+-              for (let t of ((I = e), tk.BrowserWindow.getAllWindows()))
++              I = e;
 +              globalThis.__codexElectronIpcBridge?.setRendererWindowFactory(() =>
 +                x.createPrimaryWindow({ show: !1 }),
 +              );
-+              for (let t of th.BrowserWindow.getAllWindows())
++              for (let t of tk.BrowserWindow.getAllWindows())
                  !t.isDestroyed() &&
                    x.isAppServiceWindow(t) &&
                    e.registerWindow(t);

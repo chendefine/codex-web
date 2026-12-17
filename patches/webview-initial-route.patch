@@ -1,39 +1,40 @@
---- a/webview/assets/async/448563.6989a96064.js
-+++ b/webview/assets/async/448563.6989a96064.js
-@@ -111946,7 +111946,10 @@
+--- a/webview/assets/async/785732.d12e4064ba.js
++++ b/webview/assets/async/785732.d12e4064ba.js
+@@ -118476,7 +118476,10 @@
                  },
                ];
              return (
--              (e = new f(C, (e) => (0, _.UQ)(b, e))),
-+              (e = new f(
+-              (e = new h(C, (e) => _.U(b, e))),
++              (e = new h(
 +                C ?? [window.__ELECTRON_SHIM__.initialRoute],
-+                (e) => (0, _.UQ)(b, e),
++                (e) => _.U(b, e),
 +              )),
-               (n = (t = (0, o.aE)({
-                 history: e,
-                 routes: i,
-@@ -111963,6 +111966,15 @@
+               (n = (t = o
+                 .S({ history: e, routes: i, instrumentations: [p.j(() => t)] })
+                 .initialize()).navigate.bind(t)),
+@@ -118491,6 +118494,16 @@
          : (t = A[2]);
        let [O] = (0, s.useState)(t),
          { router: R, history: N } = O;
 +      (0, s.useEffect)(
-+        () => R.subscribe((state) => {
-+          window.__ELECTRON_SHIM__.onMemoryNavigationChanged({
-+            action: state.historyAction,
-+            location: state.location,
-+          });
-+        }),
++        () =>
++          R.subscribe((state) => {
++            window.__ELECTRON_SHIM__.onMemoryNavigationChanged({
++              action: state.historyAction,
++              location: state.location,
++            });
++          }),
 +        [R],
 +      );
        if (
          (A[3] !== S || A[4] !== R
-           ? ((n = () => (0, p.D8)(R, void 0, !1, S)),
-@@ -137811,7 +137823,7 @@
-       return void 0 !== (0, v.TB)(C, void 0);
+           ? ((n = () => p.D(R, void 0, !1, S)),
+@@ -146839,7 +146852,7 @@
+       return void 0 !== m.T(I, void 0);
      }
-     function eh() {
+     function eu() {
 -      return !0;
 +      return window.__ELECTRON_SHIM__.initialSidebarState;
      }
-     function ef() {
+     function ed() {
        return !0;

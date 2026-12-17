@@ -1,12 +1,12 @@
 --- a/.vite/build/preload.js
 +++ b/.vite/build/preload.js
-@@ -3108,8 +3108,7 @@
-               return `Codex Desktop/${e} (${s}; ${r})`;
-             })({ appVersion: ey.appVersion }),
-       buildFlavor: ef,
+@@ -3152,8 +3152,7 @@
+               return `Codex Desktop/${e} (${o}; ${r})`;
+             })({ appVersion: eg.appVersion }),
+       buildFlavor: em,
 -      deviceCheckSupported:
 -        "darwin" === process.platform && "arm64" === process.arch,
 +      deviceCheckSupported: false,
        intelMacBuild: "darwin" === process.platform && "x64" === process.arch,
      };
-   function eS(e, t) {
+   function eE(e, t) {

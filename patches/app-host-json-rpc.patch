@@ -1,5 +1,5 @@
---- a/webview/assets/async/230294.1ef19c7d5b.js
-+++ b/webview/assets/async/230294.1ef19c7d5b.js
+--- a/webview/assets/async/230294.52587c60b6.js
++++ b/webview/assets/async/230294.52587c60b6.js
 @@ -3147,7 +3147,7 @@
          }
        },
@@ -9,20 +9,20 @@
          constructor(e, t) {
            ((this.#r = e),
              e.start(),
---- a/webview/assets/async/807590.f0d50a69aa.js
-+++ b/webview/assets/async/807590.f0d50a69aa.js
-@@ -5452,7 +5452,7 @@
+--- a/webview/assets/async/907092.949ff1e625.js
++++ b/webview/assets/async/907092.949ff1e625.js
+@@ -5446,7 +5446,7 @@
          }
        },
-       G = class {
+       Z = class {
 -        encodingLevel = "structuredClonable";
 +        encodingLevel = "jsonCompatible";
          constructor(e, t) {
            ((this.#r = e),
              e.start(),
---- a/webview/assets/async/923553.d05a4d737c.js
-+++ b/webview/assets/async/923553.d05a4d737c.js
-@@ -9649,7 +9649,7 @@
+--- a/webview/assets/async/923553.f020da408e.js
++++ b/webview/assets/async/923553.f020da408e.js
+@@ -9654,7 +9654,7 @@
          }
        },
        G = class {
@@ -33,8 +33,8 @@
              e.start(),
 --- a/.vite/build/app-server-host.js
 +++ b/.vite/build/app-server-host.js
-@@ -52472,7 +52472,7 @@
-         class tt {
+@@ -53262,7 +53262,7 @@
+         class tn {
            beginSend;
            onSendFailure;
 -          encodingLevel = "structuredClonable";
@@ -42,9 +42,9 @@
            constructor(e, t, r) {
              ((this.beginSend = t),
                (this.onSendFailure = r),
---- a/.vite/build/early-bootstrap-868-c80a8c56aa1c07c1.js
-+++ b/.vite/build/early-bootstrap-868-c80a8c56aa1c07c1.js
-@@ -55053,7 +55053,7 @@
+--- a/.vite/build/early-bootstrap-868-c90de5b8059c0e09.js
++++ b/.vite/build/early-bootstrap-868-c90de5b8059c0e09.js
+@@ -56617,7 +56617,7 @@
        class s {
          beginSend;
          onSendFailure;

@@ -1,16 +1,14 @@
---- a/webview/assets/async/126753.6e69b8e2d3.js
-+++ b/webview/assets/async/126753.6e69b8e2d3.js
-@@ -10815,6 +10815,13 @@
-           getScrollElement: t9,
-           subscribeToLayoutResize: nt,
-         } = t1;
-+      const hostedThreadTitle = (0, o.L7)(
-+        (0, l.WT)(y.HX, { hostId: p, threadId: n }),
-+      );
+--- a/webview/assets/async/311004.c8bdac8456.js
++++ b/webview/assets/async/311004.c8bdac8456.js
+@@ -10821,6 +10821,11 @@
+           getScrollElement: t2,
+           subscribeToLayoutResize: t5,
+         } = tN;
++      const hostedThreadTitle = o.L(l.W(y.QR, { hostId: p, threadId: n }));
 +      (0, c.useEffect)(() => {
 +        const title = hostedThreadTitle?.trim();
 +        if (title) document.title = `${title} | Codex`;
 +      }, [hostedThreadTitle]);
-       (0, c.useEffect)(() => t3(() => tN.allowNextFetch()), [t3, tN]);
-       let nc = (0, ew.K)(async (e, t) => {
+       (0, c.useEffect)(() => t_(() => tL.allowNextFetch()), [t_, tL]);
+       let ne = ew.K(async (e, t) => {
          let n,
