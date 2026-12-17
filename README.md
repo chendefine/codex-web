@@ -2,6 +2,8 @@
 
 a browser frontend for codex desktop, running on a machine you control.
 
+> Forked from [0xcaff/codex-web](https://github.com/0xcaff/codex-web) and independently maintained by [@chendefine](https://github.com/chendefine).
+
 https://github.com/user-attachments/assets/0a33cbd8-741c-412c-9e75-46dfe9324596
 
 ## motivation
@@ -29,7 +31,7 @@ it.
 run it with `npx`:
 
 ```bash
-npx --yes github:0xcaff/codex-web
+npx --yes github:chendefine/codex-web
 ```
 
 or build and run locally with Node.js >= 24 (reusing a cached upstream zip for offline/repeatable builds):
@@ -126,16 +128,19 @@ some parts of the desktop experience are not wired up yet:
 - git worker integration
 - whatever else people find and file issues for
 
-## issues welcome
+## issues & contact
 
 if something is broken, missing, or rough around the edges, please file an
-issue.
+issue in [chendefine/codex-web](https://github.com/chendefine/codex-web/issues).
 
-using `codex-web` in an interesting way? post about it on x and tag me
-[@0xcaff](https://x.com/0xcaff).
+for questions, feedback, or tailored setups, reach out to
+[@chendefine](https://github.com/chendefine) at <chendefine@gmail.com>.
 
-using this at a company and need something more tailored? email me and we can
-talk.
+## credits
+
+this repository is an independently maintained fork of
+[0xcaff/codex-web](https://github.com/0xcaff/codex-web), originally created by
+martin ([@0xcaff](https://github.com/0xcaff)).
 
 ## alternatives
 

@@ -27,8 +27,8 @@
     "preserver": "npm run build:server && npm run build:browser",
     "server": "CODEX_CLI_PATH=$(command -v codex) node src/server/main.js"
   },
-  "repository": "git@github.com:0xcaff/codex-web.git",
-  "author": "martin <martincharles07@gmail.com>",
+  "repository": "git@github.com:chendefine/codex-web.git",
+  "author": "chendefine <chendefine@gmail.com>",
   "license": "MIT",
   "dependencies": {
     "@electron/asar": "^4.2.0",
