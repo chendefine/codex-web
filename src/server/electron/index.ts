@@ -16,6 +16,7 @@ type StubWebContents = {
   id: number;
   mainFrame: {
     url: string;
+    getNavigationStartTimeTicksMs: () => number | null;
   };
   getURL: () => string;
   isDestroyed: () => boolean;
@@ -32,6 +33,7 @@ type IpcMainEvent = {
   sender: StubWebContents;
   senderFrame: {
     url: string;
+    getNavigationStartTimeTicksMs: () => number | null;
   };
   ports: StubMessagePort[];
   reply: (channel: string, ...args: unknown[]) => void;
@@ -447,6 +449,7 @@ class BrowserWindow {
         id: this.id * 1000 + 1,
         mainFrame: {
           url: "",
+          getNavigationStartTimeTicksMs: (): number | null => null,
           ipc: createEmitterStub(
             `BrowserWindow#${this.id}.webContents.mainFrame.ipc`,
           ),
@@ -967,6 +970,7 @@ function createSessionStub(label: string): {
     remove: (...args: unknown[]) => Promise<void>;
     set: (...args: unknown[]) => Promise<void>;
   };
+  fetch: typeof net.fetch;
   getUserAgent: () => string;
   getDownloadHistory: () => Promise<unknown[]>;
   loadExtension: (extensionPath: string) => Promise<{
@@ -1007,6 +1011,7 @@ function createSessionStub(label: string): {
         log(`${label}.cookies.set`, args);
       },
     },
+    fetch: net.fetch,
     async getDownloadHistory(): Promise<unknown[]> {
       return [];
     },

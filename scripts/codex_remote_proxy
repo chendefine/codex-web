@@ -6,17 +6,24 @@ WEBSOCAT_BIN="${WEBSOCAT_BIN:-websocat}"
 
 original_args=("$@")
 
-while [[ "${1:-}" == "-c" ]]; do
-  if (( $# < 2 )); then
-    echo "codex_remote_proxy received -c without a value" >&2
-    exit 64
-  fi
-  shift 2
+while (( $# > 0 )); do
+  case "$1" in
+    -c|--config|--enable|--disable)
+      if (( $# < 2 )); then
+        exec "$CODEX_REAL_BIN" "${original_args[@]}"
+      fi
+      shift 2
+      ;;
+    *)
+      break
+      ;;
+  esac
 done
 
+# Forward non-app-server subcommands (such as `exec-server` for Local Work)
+# directly to the real codex CLI binary.
 if [[ "${1:-}" != "app-server" ]]; then
-  echo "codex_remote_proxy only supports app-server mode" >&2
-  exit 64
+  exec "$CODEX_REAL_BIN" "${original_args[@]}"
 fi
 
 shift
