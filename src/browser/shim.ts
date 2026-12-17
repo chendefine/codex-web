@@ -7,6 +7,8 @@ import {
 import {
   handleLocalFilePickerMessage,
   isLocalFilePickerMessage,
+  wrapArtifactSessionsService,
+  wrapWorkspaceFilesService,
 } from "./files";
 import {
   openSelectWorkspaceRootDialog,
@@ -859,7 +861,11 @@ function wrapDesktopWorkspaceService(service: unknown): unknown {
             typeof options.root === "string" &&
             options.root.trim().length > 0
           ) {
-            return await originalAddRoot.call(proxyTarget, options);
+            return await Reflect.apply(
+              originalAddRoot as (...args: unknown[]) => unknown,
+              proxyTarget,
+              [options],
+            );
           }
 
           const root = await openSelectWorkspaceRootDialog({
@@ -870,10 +876,16 @@ function wrapDesktopWorkspaceService(service: unknown): unknown {
             return undefined;
           }
 
-          return await originalAddRoot.call(proxyTarget, {
-            ...(isRecord(options) ? options : {}),
-            root,
-          });
+          return await Reflect.apply(
+            originalAddRoot as (...args: unknown[]) => unknown,
+            proxyTarget,
+            [
+              {
+                ...(isRecord(options) ? options : {}),
+                root,
+              },
+            ],
+          );
         };
       }
 
@@ -946,12 +958,23 @@ window.__ELECTRON_SHIM__ = ((): ElectronShimState => {
       return {
         ...appServices,
         ...electronShim.services,
+        // Disable Electron's native context menu so right-click menus (including
+        // sidebar file actions like "Save as…") render in the browser via Radix UI.
+        applicationMenu: undefined,
         desktopWorkspace: wrapDesktopWorkspaceService(
           appServices.desktopWorkspace,
         ),
         projectlessWorkspace: wrapProjectlessWorkspaceService(
           appServices.projectlessWorkspace,
         ),
+        workspaceFiles: wrapWorkspaceFilesService(appServices.workspaceFiles),
+        ...(appServices.artifactSessions
+          ? {
+              artifactSessions: wrapArtifactSessionsService(
+                appServices.artifactSessions,
+              ),
+            }
+          : {}),
       };
     },
     overrideAdapter: {

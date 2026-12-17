@@ -818,6 +818,31 @@ const dialog = {
     log("dialog.showOpenDialog", args);
     return { canceled: true, filePaths: [] };
   },
+  async showSaveDialog(
+    ...args: unknown[]
+  ): Promise<{ canceled: boolean; filePath: string | undefined }> {
+    log("dialog.showSaveDialog", args);
+    return { canceled: true, filePath: undefined };
+  },
+};
+
+const shell = {
+  beep(): void {
+    log("shell.beep", []);
+  },
+  async openExternal(url: string, ...args: unknown[]): Promise<void> {
+    log("shell.openExternal", [url, ...args]);
+  },
+  async openPath(targetPath: string): Promise<string> {
+    log("shell.openPath", [targetPath]);
+    return "Opening local files is unavailable in codex-web";
+  },
+  showItemInFolder(fullPath: string): void {
+    log("shell.showItemInFolder", [fullPath]);
+  },
+  async trashItem(fullPath: string): Promise<void> {
+    log("shell.trashItem", [fullPath]);
+  },
 };
 
 const crashReporter = {
@@ -1124,6 +1149,7 @@ const electronModule = new Proxy(
     protocol,
     screen,
     session,
+    shell,
     Tray,
     utilityProcess,
     WebContentsView,
@@ -1159,6 +1185,7 @@ export {
   protocol,
   screen,
   session,
+  shell,
   Tray,
   utilityProcess,
   WebContentsView,

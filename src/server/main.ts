@@ -8,6 +8,7 @@ declare global {
 
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -445,6 +446,34 @@ function expandHomePath(inputPath: string): string {
   return inputPath;
 }
 
+function sanitizeDownloadFileName(
+  rawName: unknown,
+  fallbackPath: string,
+): string {
+  const candidate =
+    typeof rawName === "string" && rawName.trim().length > 0
+      ? rawName.trim()
+      : path.basename(fallbackPath);
+  const base = path.posix.basename(candidate.replaceAll("\\", "/"));
+  const cleaned = base.replace(/[\x00-\x1f\x7f]/g, "_").trim();
+  return cleaned.length > 0 && cleaned !== "." && cleaned !== ".."
+    ? cleaned
+    : "download";
+}
+
+function buildContentDisposition(fileName: string): string {
+  const asciiFallback =
+    fileName
+      .replace(/[^\x20-\x7e]/g, "_")
+      .replace(/["\\;]/g, "_")
+      .trim() || "download";
+  const encoded = encodeURIComponent(fileName).replace(
+    /[!'()*]/g,
+    (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`;
+}
+
 async function getWorkspaceDirectoryEntries({
   directoryPath,
   directoriesOnly,
@@ -732,6 +761,50 @@ async function startIpcBridgeServer(options: ServerOptions): Promise<void> {
     return reply.send({ files });
   });
 
+  app.get("/__backend/download", async (request, reply) => {
+    const query = request.query as { fileName?: unknown; path?: unknown };
+    const rawPath = typeof query.path === "string" ? query.path.trim() : "";
+    if (!rawPath) {
+      return reply
+        .code(400)
+        .send({ error: "Missing required query parameter: path" });
+    }
+
+    const resolvedPath = path.resolve(expandHomePath(rawPath));
+    let stat: Awaited<ReturnType<typeof fs.stat>>;
+    try {
+      stat = await fs.stat(resolvedPath);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | null)?.code;
+      if (code === "ENOENT" || code === "ENOTDIR") {
+        return reply.code(404).send({ error: `File not found: ${resolvedPath}` });
+      }
+      if (code === "EACCES" || code === "EPERM") {
+        return reply
+          .code(403)
+          .send({ error: `Permission denied: ${resolvedPath}` });
+      }
+      throw error;
+    }
+
+    if (!stat.isFile()) {
+      return reply.code(400).send({ error: "Path is not a regular file" });
+    }
+
+    const downloadName = sanitizeDownloadFileName(query.fileName, resolvedPath);
+    reply.header("Content-Type", "application/octet-stream");
+    reply.header("Content-Disposition", buildContentDisposition(downloadName));
+    reply.header("Content-Length", stat.size);
+    reply.header("Cache-Control", "no-store");
+    reply.header("X-Content-Type-Options", "nosniff");
+
+    if (request.method === "HEAD") {
+      return reply.send(Readable.from([]));
+    }
+
+    return reply.send(createReadStream(resolvedPath));
+  });
+
   await app.register(fastifyStatic, {
     root: "/",
     prefix: "/@fs/",
@@ -759,7 +832,10 @@ async function startIpcBridgeServer(options: ServerOptions): Promise<void> {
   });
 
   app.setNotFoundHandler((request, reply) => {
-    if (request.url.startsWith("/@fs/")) {
+    if (
+      request.url.startsWith("/@fs/") ||
+      request.url.startsWith("/__backend/")
+    ) {
       return reply.code(404).send({ error: "Not Found" });
     }
 
