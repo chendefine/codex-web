@@ -1,0 +1,91 @@
+--- a/webview/assets/async/469841.5af1bbff28.js
++++ b/webview/assets/async/469841.5af1bbff28.js
+@@ -13477,6 +13477,12 @@
+       sharedWidgetState: eC,
+       shareSource: eN,
+     }) {
++      const browserSandboxIframe =
++        ev === c.c &&
++        Boolean(globalThis.__CODEX_WEB_VISUALIZATION_SANDBOX_ORIGIN__);
++      if (browserSandboxIframe) {
++        ev = "https";
++      }
+       let eR,
+         eP = i.g(C.u),
+         eO = null != ek && ev === c.c,
+@@ -14025,14 +14031,14 @@
+         });
+       (0, r.useLayoutEffect)(() => {
+         let e = eq.current;
+-        if (!nU || null == e) return;
++        if (!nU || null == e || (browserSandboxIframe && !A)) return;
+         "inline" === eM &&
+           ((eX.current = performance.timeOrigin + performance.now()),
+           (e1.current = null));
+         let t = !1,
+           n = null,
+           a = () => {
+-            if (t) return;
++            if (t || (browserSandboxIframe && !e.isConnected)) return;
+             let { prepared: a, partition: r, sandboxId: s } = rf(),
+               i = a?.element ?? n6.A(ev === c.c ? "webview" : "iframe", s, r);
+             ((i.className = l.A(
+@@ -14067,7 +14073,7 @@
+               ));
+           };
+         return (
+-          ev === c.c ? queueMicrotask(a) : a(),
++          ev === c.c || browserSandboxIframe ? queueMicrotask(a) : a(),
+           () => {
+             ((t = !0), (eX.current = null), (e1.current = null));
+             let e = n;
+@@ -14093,6 +14099,7 @@
+         ev,
+         nU,
+         eM,
++        browserSandboxIframe ? A : !0,
+       ]);
+       let rg = tQ && null == nh && null == ne;
+       ((0, r.useLayoutEffect)(() => {
+--- a/webview/assets/async/317556.61fa65e54a.js
++++ b/webview/assets/async/317556.61fa65e54a.js
+@@ -10656,6 +10656,20 @@
+         },
+         I: u,
+         J: function (e, { requireSkybridge: t = !1, allowStaging: r } = {}) {
++          const configuredOrigin =
++            globalThis.__CODEX_WEB_VISUALIZATION_SANDBOX_ORIGIN__;
++          if (configuredOrigin) {
++            const url = f(e);
++            if (
++              url?.origin === configuredOrigin &&
++              url.pathname === "/" &&
++              url.searchParams.get("app") === "skybridge" &&
++              !url.username &&
++              !url.password
++            ) {
++              return configuredOrigin;
++            }
++          }
+           let n = (function (e, { allowStaging: t } = {}) {
+             let r = f(e);
+             return null == r ||
+@@ -10699,7 +10713,17 @@
+         Q: function (e) {
+           let t,
+             { locale: r } = e;
+-          if ("origin" in e) t = new URL(e.origin);
++          const configuredOrigin =
++            globalThis.__CODEX_WEB_VISUALIZATION_SANDBOX_ORIGIN__;
++          if (
++            configuredOrigin &&
++            !("origin" in e) &&
++            e.scheme === "https" &&
++            typeof e.subdomain === "string" &&
++            e.subdomain.startsWith("codex-inline-visualization-")
++          ) {
++            t = new URL(configuredOrigin);
++          } else if ("origin" in e) t = new URL(e.origin);
+           else {
+             let r = e.allowStaging && "staging" === e.environment ? c : l;
+             (t = new URL(`${e.scheme ?? "https"}://${r}`)).hostname =

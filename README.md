@@ -117,6 +117,36 @@ someone with access to the web ui may be able to:
   - inline images
   - editor sidepanel
   - transcription
+  - browser visualizations (opt-in)
+
+### browser visualizations
+
+Interactive visualizations need a separate hostname for their sandbox. Set
+`CODEX_WEB_PUBLIC_ORIGIN` to the browser-facing Codex Web origin (or a
+comma-separated list of allowed origins; `CODEX_WEB_ALLOWED_ORIGINS` can also
+supply additional allowed origins) and `CODEX_WEB_VISUALIZATION_SANDBOX_ORIGIN`
+to the sandbox origin. For a hosted deployment, route both HTTPS origins to the
+same Codex Web server and have the reverse proxy preserve the incoming `Host`
+header. Use a dedicated sandbox hostname that shares no application or
+reverse-proxy authentication cookies with Codex Web. The sandbox hostname
+serves only the visualization runtime (cached in memory and on disk under
+`CODEX_WEB_VISUALIZATION_SANDBOX_CACHE_DIR`, defaulting to
+`$CODEX_WEB_CACHE_DIR/visualization-sandbox` or the system temp directory; set
+`CODEX_WEB_VISUALIZATION_SANDBOX_CACHE_DIR=off` for memory-only caching).
+
+When `CODEX_WEB_VISUALIZATION_SANDBOX_ORIGIN` is not set, browser visualization
+proxying and inline config injection stay disabled with no extra startup
+requests.
+
+For local use, use `localhost` for the chat and `127.0.0.1` for the sandbox:
+
+```bash
+CODEX_WEB_PUBLIC_ORIGIN=http://localhost:8214 \
+CODEX_WEB_VISUALIZATION_SANDBOX_ORIGIN=http://127.0.0.1:8214 \
+npm start
+```
+
+Open <http://localhost:8214> to use the app.
 
 ## roadmap
 

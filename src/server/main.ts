@@ -7,7 +7,7 @@ declare global {
 }
 
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -19,6 +19,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import Fastify from "fastify";
 import fastifyMultipart from "@fastify/multipart";
 import fastifyStatic from "@fastify/static";
+import { registerVisualizationSandbox } from "./visualization-sandbox";
 import { installModuleAliasHook } from "./module";
 import { installElectronProcessVersions } from "./electron/process-versions";
 import { serialize, deserialize } from "@ungap/structured-clone";
@@ -542,6 +543,7 @@ function ensureElectronLikeProcessContext(): void {
 async function startIpcBridgeServer(options: ServerOptions): Promise<void> {
   const bridgeState = getIpcMainBridgeState();
   const app = Fastify({ logger: false });
+  const visualizationSandbox = registerVisualizationSandbox(app);
   const websocketServer = new WebSocketServer({
     noServer: true,
     perMessageDeflate: {
@@ -812,10 +814,26 @@ async function startIpcBridgeServer(options: ServerOptions): Promise<void> {
   });
 
   const webviewRoot = path.resolve(__dirname, "../../scratch/asar/webview");
+  const injectedIndexHtml = visualizationSandbox
+    ? await (async () => {
+        const rawHtml = await fs.readFile(
+          path.join(webviewRoot, "index.html"),
+          "utf8",
+        );
+        const body = Buffer.from(
+          visualizationSandbox.injectIntoIndexHtml(rawHtml),
+          "utf8",
+        );
+        const etag = `"index-${createHash("sha256").update(body).digest("hex").slice(0, 24)}"`;
+        return { body, etag };
+      })()
+    : null;
+
   await app.register(fastifyStatic, {
     root: webviewRoot,
     prefix: "/",
     cacheControl: false,
+    index: false,
     setHeaders(res, filePath) {
       const relPath =
         "/" + path.relative(webviewRoot, filePath).split(path.sep).join("/");
@@ -827,8 +845,52 @@ async function startIpcBridgeServer(options: ServerOptions): Promise<void> {
     },
   });
 
-  app.get("/", async (_request, reply) => {
-    return reply.sendFile("index.html");
+  function sendIndexHtml(
+    request: { headers: Record<string, string | string[] | undefined> },
+    reply: {
+      sendFile: (filename: string) => unknown;
+      header: (name: string, value: string) => unknown;
+      code: (statusCode: number) => { send: () => unknown };
+      type: (contentType: string) => { send: (payload: Buffer) => unknown };
+    },
+  ): unknown {
+    if (!injectedIndexHtml) {
+      return reply.sendFile("index.html");
+    }
+    reply.header("Cache-Control", "no-cache");
+    reply.header("ETag", injectedIndexHtml.etag);
+    const ifNoneMatch = request.headers["if-none-match"];
+    if (ifNoneMatch) {
+      const raw = Array.isArray(ifNoneMatch)
+        ? ifNoneMatch.join(",")
+        : ifNoneMatch;
+      const target = injectedIndexHtml.etag.replace(/^W\//, "");
+      if (
+        raw
+          .split(",")
+          .some((tag) => {
+            const candidate = tag.trim();
+            return (
+              candidate === "*" ||
+              candidate === injectedIndexHtml.etag ||
+              candidate.replace(/^W\//, "") === target
+            );
+          })
+      ) {
+        return reply.code(304).send();
+      }
+    }
+    return reply
+      .type("text/html; charset=utf-8")
+      .send(injectedIndexHtml.body);
+  }
+
+  app.get("/", async (request, reply) => {
+    return sendIndexHtml(request, reply);
+  });
+
+  app.get("/index.html", async (request, reply) => {
+    return sendIndexHtml(request, reply);
   });
 
   app.setNotFoundHandler((request, reply) => {
@@ -840,7 +902,7 @@ async function startIpcBridgeServer(options: ServerOptions): Promise<void> {
     }
 
     if (request.method === "GET") {
-      return reply.sendFile("index.html");
+      return sendIndexHtml(request, reply);
     }
     return reply.code(404).send({ error: "Not Found" });
   });
@@ -848,8 +910,15 @@ async function startIpcBridgeServer(options: ServerOptions): Promise<void> {
   app.server.on("upgrade", (request, socket, head) => {
     const requestUrl = request.url ?? "/";
     const host = request.headers.host ?? "localhost";
-    const url = new URL(requestUrl, `http://${host}`);
-    if (url.pathname !== "/__backend/ipc") {
+    const url = URL.parse(requestUrl, `http://${host}`);
+    if (
+      !url ||
+      url.pathname !== "/__backend/ipc" ||
+      (visualizationSandbox &&
+        (visualizationSandbox.isSandboxHost(request.headers.host) ||
+          (request.headers.origin &&
+            !visualizationSandbox.isAllowedAppOrigin(request.headers.origin))))
+    ) {
       socket.destroy();
       return;
     }
