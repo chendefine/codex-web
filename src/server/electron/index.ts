@@ -798,6 +798,14 @@ class Tray {
 }
 
 class Notification {
+  static isSupported(): boolean {
+    return false;
+  }
+
+  static async getPermissionStatus(): Promise<string> {
+    return "denied";
+  }
+
   constructor(...args: unknown[]) {
     log("new Notification", args);
   }

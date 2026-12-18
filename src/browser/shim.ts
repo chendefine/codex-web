@@ -11,6 +11,12 @@ import {
   wrapWorkspaceFilesService,
 } from "./files";
 import {
+  createBrowserWindowFocusController,
+  isBrowserNotificationSupported,
+  wrapNotificationsService,
+  wrapSystemPermissionsService,
+} from "./notifications";
+import {
   openSelectWorkspaceRootDialog,
   type WorkspaceDirectoryEntries,
 } from "./workspace-root-dialog";
@@ -922,6 +928,13 @@ function wrapProjectlessWorkspaceService(service: unknown): unknown {
 const themeMediaQuery = matchMedia("(prefers-color-scheme: dark)");
 const buildFlavor: "prod" | "dev" | "agent" | string = "prod";
 
+const browserWindowFocus = createBrowserWindowFocusController({
+  emitViewMessage(message) {
+    emitRendererEvent("codex_desktop:message-for-view", [message]);
+  },
+});
+browserWindowFocus.installListeners();
+
 Object.assign(globalThis, {
   process: {
     argv: [],
@@ -955,15 +968,30 @@ window.__ELECTRON_SHIM__ = ((): ElectronShimState => {
       },
     },
     wrapServices(appServices) {
+      const browserNotificationsSupported = isBrowserNotificationSupported();
       return {
         ...appServices,
         ...electronShim.services,
         // Disable Electron's native context menu so right-click menus (including
         // sidebar file actions like "Save as…") render in the browser via Radix UI.
         applicationMenu: undefined,
+        desktopWindow: browserWindowFocus.wrapDesktopWindowService(
+          appServices.desktopWindow,
+        ),
         desktopWorkspace: wrapDesktopWorkspaceService(
           appServices.desktopWorkspace,
         ),
+        notifications: wrapNotificationsService(appServices.notifications, {
+          emitViewMessage(message) {
+            emitRendererEvent("codex_desktop:message-for-view", [message]);
+          },
+          getIsFocused: () => browserWindowFocus.getFocusState().isFocused,
+        }),
+        notificationPermissionsSupported: browserNotificationsSupported,
+        systemPermissions:
+          browserNotificationsSupported || appServices.systemPermissions != null
+            ? wrapSystemPermissionsService(appServices.systemPermissions)
+            : appServices.systemPermissions,
         projectlessWorkspace: wrapProjectlessWorkspaceService(
           appServices.projectlessWorkspace,
         ),
@@ -1033,6 +1061,14 @@ window.__ELECTRON_SHIM__ = ((): ElectronShimState => {
 export const ipcRenderer = {
   invoke(channel: string, ...args: unknown[]): Promise<unknown> {
     if (channel === "codex_desktop:message-from-view" && args.length === 1) {
+      if (
+        isRecord(args[0]) &&
+        args[0].type === "electron-window-focus-request"
+      ) {
+        browserWindowFocus.emitFocusState(true);
+        return Promise.resolve();
+      }
+
       if (isOpenInBrowserMessage(args[0])) {
         window.open(args[0].url, "_blank", "noopener,noreferrer");
         // Forwarding this request would also open Desktop's browser panel.
