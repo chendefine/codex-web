@@ -338,7 +338,15 @@ function toOwnedUint8Array(data: unknown): Uint8Array<ArrayBuffer> {
   throw new TypeError("Unsupported binary payload for file download");
 }
 
+type Uint8ArrayWithFromBase64 = Uint8ArrayConstructor & {
+  fromBase64?: (base64: string) => Uint8Array<ArrayBuffer>;
+};
+
 function decodeBase64ToBytes(base64: string): Uint8Array<ArrayBuffer> {
+  const uint8ArrayCtor = Uint8Array as Uint8ArrayWithFromBase64;
+  if (typeof uint8ArrayCtor.fromBase64 === "function") {
+    return uint8ArrayCtor.fromBase64(base64);
+  }
   const binary = atob(base64);
   const bytes = new Uint8Array(new ArrayBuffer(binary.length));
   for (let i = 0; i < binary.length; i += 1) {
